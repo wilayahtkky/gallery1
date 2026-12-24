@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Christmas Photo Gallery</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background-color: #0f0f11;
+      color: #f4f4f5;
+      min-height: 100vh;
+      padding: 40px 20px;
+    }
+
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 36px;
+    }
+
+    header h1 {
+      font-size: 1.85rem;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      margin-bottom: 6px;
+    }
+
+    header p {
+      color: #a1a1aa;
+      font-size: 0.95rem;
+    }
+
+    /* Grid Galeri */
+    .gallery-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+      gap: 14px;
+    }
+
+    .gallery-item {
+      position: relative;
+      aspect-ratio: 1 / 1;
+      overflow: hidden;
+      border-radius: 12px;
+      background: #1c1c1f;
+      cursor: pointer;
+    }
+
+    .gallery-item img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      transition: transform 0.35s ease, opacity 0.35s ease;
+    }
+
+    .gallery-item:hover img {
+      transform: scale(1.06);
+      opacity: 0.92;
+    }
+
+    /* Status Loading / Error */
+    .status {
+      text-align: center;
+      color: #a1a1aa;
+      padding: 60px 20px;
+      font-size: 0.95rem;
+    }
+
+    /* Lightbox (Pop-up Satu Layar) */
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      background: rgba(9, 9, 11, 0.94);
+      backdrop-filter: blur(8px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 9999;
+      padding: 24px;
+    }
+
+    .lightbox.active {
+      display: flex;
+      animation: fadeIn 0.2s ease;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    .lightbox img {
+      max-width: 92vw;
+      max-height: 86vh;
+      object-fit: contain;
+      border-radius: 8px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+    }
+
+    .lb-btn {
+      position: absolute;
+      background: rgba(255, 255, 255, 0.08);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      font-size: 1.4rem;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.2s ease;
+      user-select: none;
+    }
+
+    .lb-btn:hover {
+      background: rgba(255, 255, 255, 0.2);
+    }
+
+    .lb-close { top: 20px; right: 20px; }
+    .lb-prev  { left: 20px; top: 50%; transform: translateY(-50%); }
+    .lb-next  { right: 20px; top: 50%; transform: translateY(-50%); }
+
+    .lb-caption {
+      position: absolute;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      color: #d4d4d8;
+      font-size: 0.85rem;
+      max-width: 80vw;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    @media (max-width: 600px) {
+      .gallery-grid {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 8px;
+      }
+      .lb-prev { left: 10px; }
+      .lb-next { right: 10px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Gallery</h1>
+      <p>Koleksi foto dari Panitia Natal</p>
+    </header>
+
+    <div id="status" class="status">Memuat foto...</div>
+    <div id="gallery" class="gallery-grid"></div>
+  </div>
+
+  <!-- Pop-up Satu Layar -->
+  <div id="lightbox" class="lightbox" aria-hidden="true">
+    <button class="lb-btn lb-close" id="btnClose" title="Tutup (Esc)">&times;</button>
+    <button class="lb-btn lb-prev" id="btnPrev" title="Sebelumnya">&lsaquo;</button>
+    <img id="lbImage" src="" alt="" />
+    <button class="lb-btn lb-next" id="btnNext" title="Berikutnya">&rsaquo;</button>
+    <div id="lbCaption" class="lb-caption"></div>
+  </div>
+
+  <script>
+    const API_URL = "https://script.google.com/macros/s/AKfycbzN4PV6S_smcIrhPlZG5-e3sH3rTEC74cls6STLQgPayg0N9T8KEJZDiRZnh-kh8i0v/exec";
+
+    const galleryEl = document.getElementById("gallery");
+    const statusEl = document.getElementById("status");
+    const lightbox = document.getElementById("lightbox");
+    const lbImage = document.getElementById("lbImage");
+    const lbCaption = document.getElementById("lbCaption");
+
+    let photos = [];
+    let currentIndex = 0;
+
+    function getThumbUrl(id, size = 600) {
+      return `https://drive.google.com/thumbnail?id=${id}&sz=w${size}`;
+    }
+
+    async function loadGallery() {
+      try {
+        const res = await fetch(API_URL);
+        if (!res.ok) throw new Error("Gagal mengambil data");
+        photos = await res.json();
+
+        if (!photos.length) {
+          statusEl.textContent = "Belum ada foto di dalam folder.";
+          return;
+        }
+
+        statusEl.style.display = "none";
+        photos.forEach((photo, index) => {
+          const item = document.createElement("div");
+          item.className = "gallery-item";
+          item.innerHTML = `<img src="${getThumbUrl(photo.id, 600)}" alt="${photo.name}" loading="lazy">`;
+          item.addEventListener("click", () => openLightbox(index));
+          galleryEl.appendChild(item);
+        });
+      } catch (err) {
+        statusEl.textContent = "Gagal memuat galeri. Pastikan URL Apps Script & izin folder sudah benar.";
+        console.error(err);
+      }
+    }
+
+    function openLightbox(index) {
+      currentIndex = index;
+      updateLightbox();
+      lightbox.classList.add("active");
+      lightbox.setAttribute("aria-hidden", "false");
+      document.body.style.overflow = "hidden";
+    }
+
+    function closeLightbox() {
+      lightbox.classList.remove("active");
+      lightbox.setAttribute("aria-hidden", "true");
+      document.body.style.overflow = "";
+    }
+
+    function updateLightbox() {
+      const photo = photos[currentIndex];
+      lbImage.src = getThumbUrl(photo.id, 1600);
+      lbImage.alt = photo.name;
+      lbCaption.textContent = `${photo.name} (${currentIndex + 1} / ${photos.length})`;
+    }
+
+    function showNext() {
+      currentIndex = (currentIndex + 1) % photos.length;
+      updateLightbox();
+    }
+
+    function showPrev() {
+      currentIndex = (currentIndex - 1 + photos.length) % photos.length;
+      updateLightbox();
+    }
+
+    document.getElementById("btnClose").addEventListener("click", closeLightbox);
+    document.getElementById("btnNext").addEventListener("click", showNext);
+    document.getElementById("btnPrev").addEventListener("click", showPrev);
+
+    // Tutup jika klik area gelap di luar foto
+    lightbox.addEventListener("click", (e) => {
+      if (e.target === lightbox) closeLightbox();
+    });
+
+    // Navigasi keyboard (Esc, Panah Kiri, Panah Kanan)
+    document.addEventListener("keydown", (e) => {
+      if (!lightbox.classList.contains("active")) return;
+      if (e.key === "Escape") closeLightbox();
+      if (e.key === "ArrowRight") showNext();
+      if (e.key === "ArrowLeft") showPrev();
+    });
+
+    loadGallery();
+  </script>
+</body>
+</html>
